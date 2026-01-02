@@ -103,7 +103,7 @@ int main(int argc, char **argv) {
 
         pl.lc = LC;
 
-        // HOCANIN İSTEDİĞİ FORMATTA ÇIKTI
+        // Satır parse çıktısı
         printf("LC=%3d | Label: %-8s Opcode: %-8s Operand: %s\n",
                pl.lc,
                strlen(pl.label) ? pl.label : "-",
@@ -119,12 +119,11 @@ int main(int argc, char **argv) {
     fclose(fp);
     fclose(sfp);
 
+    // D kayıtlarının adreslerini güncelle (ENTRY için)
+    updateDRecordAddresses();
+
     // Tabloları yazdır
     printAllTables();
-
-    // DAT ve HDRM tablolarını .t dosyasına yaz (PDF'de istenen format)
-    // Not: Pass 2'de de .t dosyası yazılıyor, burada Pass 1 sonu için yazıyoruz
-    // Pass 2'de güncel tablolar yazılacak
 
     // Pass 2'yi çalıştır (dosya adlarını parametre olarak geç)
     runPass2(s_file, o_file, t_file);

@@ -19,8 +19,7 @@ OpcodeInfo opcodeTable[] = {
 
 int opcodeCount = sizeof(opcodeTable) / sizeof(OpcodeInfo);
 
-// Operand'a göre instruction size döndürür
-// Immediate addressing (#) varsa 2 byte, yoksa 3 byte (direct)
+// Instruction boyutu (immediate: 2, direct: 3)
 int getInstructionSize(const char *opcode, const char *operand) {
     // Immediate addressing kontrolü
     int isImmediate = (operand && operand[0] == '#');

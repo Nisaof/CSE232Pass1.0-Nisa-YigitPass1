@@ -3,7 +3,7 @@
 
 #include "parser.h"
 
-// Dokümandaki struct tanımları
+// Struct tanımları
 struct SymbolTable {
     char symbol[10];
     int address;
@@ -26,10 +26,10 @@ struct HDRMTable {
 
 struct Memory {
     int address;
-    char symbol[11]; // integers must be converted to string Ex: 132 ->"01" and "32"
+    char symbol[3]; // 2 karakter + '\0'
 };
 
-// Global tablolar (dokümandaki boyutlarda)
+// Global tablolar
 #define MAX_ST 10
 #define MAX_FRT 20
 #define MAX_DAT 30
@@ -49,14 +49,15 @@ extern int DAT_count;
 extern int HDRM_count;
 
 // Fonksiyon prototipleri
-void initTables();
+void initTables(void);
 int addToSymbolTable(const char *symbol, int address);
 int findInSymbolTable(const char *symbol);
 int isExternalReference(const char *symbol); // EXTREF'te tanımlı mı kontrol et
 int addToForwardRefTable(int address, const char *symbol);
 int addToDirectAdrTable(int address);
 int addToHDRMTable(char code, const char *symbol, int address);
-void printAllTables();
+void updateDRecordAddresses(void); // D kayıtlarının adreslerini Symbol Table'dan güncelle
+void printAllTables(void);
 
 #endif
 

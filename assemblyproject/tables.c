@@ -14,7 +14,7 @@ int FRT_count = 0;
 int DAT_count = 0;
 int HDRM_count = 0;
 
-void initTables() {
+void initTables(void) {
     ST_count = 0;
     FRT_count = 0;
     DAT_count = 0;
@@ -103,7 +103,19 @@ int addToHDRMTable(char code, const char *symbol, int address) {
     return 0;
 }
 
-void printAllTables() {
+// D kayıtlarının adreslerini Symbol Table'dan güncelle (Pass 1 sonunda çağrılır)
+void updateDRecordAddresses(void) {
+    for (int i = 0; i < HDRM_count; i++) {
+        if (HDRMT[i].code == 'D') {
+            int addr = findInSymbolTable(HDRMT[i].symbol);
+            if (addr != -1) {
+                HDRMT[i].address = addr;
+            }
+        }
+    }
+}
+
+void printAllTables(void) {
     printf("\n=== SYMBOL TABLE ===\n");
     for (int i = 0; i < ST_count; i++) {
         printf("Symbol: %-10s Address: %d\n", ST[i].symbol, ST[i].address);

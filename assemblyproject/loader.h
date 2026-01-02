@@ -4,13 +4,13 @@
 #include "tables.h"
 
 // Loader ana fonksiyonu
-// .exe dosyasını ve .t dosyasını okuyup memory array'e yükler
+// .exe ve .t (DAT) okuyup M[]'ye yükler
 void runLoader(const char *exe_file, const char *t_file);
 
 // Memory array'i ekrana yazdırır
 void printMemoryArray(int start_addr, int end_addr);
 
-// Integer'ı 2 karakterlik string'e çevirir (132 -> "01" ve "32")
+// Adresi iki parçaya böler: 1033 -> "10" "33"
 void intToTwoCharString(int value, char *high, char *low);
 
 #endif // LOADER_H

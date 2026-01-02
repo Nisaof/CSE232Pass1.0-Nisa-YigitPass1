@@ -1,8 +1,4 @@
-
-
-//4 tane input dosyası alır -> MAIN.o MAIN.t DATA.o Data.t (isimler örnektir)
-//output olarak exp.t ve exp.exe üretir
-//(çalıştırmak için cmd ye : ".\linker.exe exp MAIN.o MAIN.t DATA.o DATA.t" yazınız
+// Linker: modülleri birleştirip <prefix>.exe ve <prefix>.t üretir.
 
 #define _CRT_SECURE_NO_WARNINGS
 #include <stdio.h>
@@ -12,7 +8,7 @@
 
 #define MAX_LINE 1024
 
-// -------------------- small utilities --------------------
+// -------------------- utilities --------------------
 static void die(const char *msg) {
     fprintf(stderr, "ERROR: %s\n", msg);
     exit(1);
@@ -47,7 +43,7 @@ static int parse_hex_byte(const char *t) {
     return v & 0xFF;
 }
 
-// -------------------- dynamic vector helpers --------------------
+// -------------------- small dynamic arrays --------------------
 typedef struct { char **a; int n, cap; } StrVec;
 static void sv_init(StrVec *v){ v->a=NULL; v->n=0; v->cap=0; }
 static void sv_push(StrVec *v, const char *s){
@@ -122,7 +118,7 @@ static void syv_free(SymVec *v){
     free(v->a); v->a=NULL; v->n=0; v->cap=0;
 }
 
-// -------------------- module structures --------------------
+// -------------------- module structs --------------------
 typedef struct { char sym[64]; int local_addr; } ModRecord;
 typedef struct { ModRecord *a; int n, cap; } ModVec;
 static void mv_init(ModVec *v){ v->a=NULL; v->n=0; v->cap=0; }
@@ -190,7 +186,7 @@ static void estab_free(Estab *e){
     free(e->a); e->a=NULL; e->n=0; e->cap=0;
 }
 
-// -------------------- parsing .o --------------------
+// -------------------- read .o --------------------
 static void read_object_o(Module *m, const char *o_path) {
     FILE *f = fopen(o_path, "r");
     if (!f) { perror(o_path); die("failed to open .o"); }
@@ -235,7 +231,7 @@ static void read_object_o(Module *m, const char *o_path) {
     m->bytes = (unsigned char*)xrealloc(tmp, (size_t)m->length);
 }
 
-// -------------------- parsing .t --------------------
+// -------------------- read .t --------------------
 static void read_table_t(Module *m, const char *t_path) {
     FILE *f = fopen(t_path, "r");
     if (!f) { perror(t_path); die("failed to open .t"); }
@@ -270,11 +266,7 @@ static void read_table_t(Module *m, const char *t_path) {
             int v;
             if (sscanf(line, "%d", &v) == 1) iv_push(&m->dat, v);
         } else if (sec == SEC_HDRM) {
-            // Expected lines (per doc spirit):
-            // H NAME 0
-            // D SYM addr   (exports)   [may not exist in your current files]
-            // R SYM 0      (imports)
-            // M SYM addr   (patch at addr using SYM address)
+            // H/D/R/M kayıtları
             char code; char sym[64]; int addr;
             if (sscanf(line, "%c %63s %d", &code, sym, &addr) == 3) {
                 if (code == 'H') {
@@ -297,19 +289,45 @@ static void read_table_t(Module *m, const char *t_path) {
     if (!m->module_name[0]) strncpy(m->module_name, "NONAME", 63);
 }
 
-// -------------------- writing outputs --------------------
+// -------------------- opcode size table --------------------
+typedef struct { char opcode[3]; int bytes; } OpcodeSize;
+static OpcodeSize opcodeSizes[] = {
+    {"A1", 3}, {"A2", 2}, {"A3", 3}, {"A4", 2},
+    {"E1", 3}, {"E2", 2}, {"F1", 3},
+    {"C1", 3}, {"B4", 3}, {"B1", 3}, {"B2", 3}, {"B3", 3},
+    {"D2", 1}, {"D1", 1}, {"C2", 1}, {"FE", 1}
+};
+static int opcodeSizesCount = sizeof(opcodeSizes) / sizeof(OpcodeSize);
+
+static int getInstructionSize(unsigned char opcode_byte) {
+    char hex[3];
+    snprintf(hex, sizeof(hex), "%02X", opcode_byte);
+    for (int i = 0; i < opcodeSizesCount; i++) {
+        if (strcmp(opcodeSizes[i].opcode, hex) == 0) {
+            return opcodeSizes[i].bytes;
+        }
+    }
+    return 1; // Default: 1 byte (data)
+}
+
+// -------------------- write outputs --------------------
 static void write_exe_listing(const char *exe_path, const unsigned char *linked, int linked_len) {
     FILE *f = fopen(exe_path, "w");
     if (!f) { perror(exe_path); die("failed to write exe"); }
 
-    // one-line style is okay, but let's keep readable: 16 bytes per line
-    const int per_line = 16;
-    for (int i = 0; i < linked_len; i += per_line) {
-        fprintf(f, "%d", i);
-        int end = i + per_line;
-        if (end > linked_len) end = linked_len;
-        for (int j = i; j < end; j++) fprintf(f, " %02X", linked[j]);
+    // One instruction per line (LC + bytes)
+    // All bytes in hex format for consistency
+    int i = 0;
+    while (i < linked_len) {
+        int inst_size = getInstructionSize(linked[i]);
+        fprintf(f, "%d %02X", i, linked[i]); // LC and opcode in hex
+        
+        // Operand bytes also in hex format
+        for (int j = 1; j < inst_size && (i + j) < linked_len; j++) {
+            fprintf(f, " %02X", linked[i + j]);
+        }
         fprintf(f, "\n");
+        i += inst_size;
     }
     fclose(f);
 }
@@ -360,7 +378,7 @@ int main(int argc, char **argv) {
 
     Module *mods = (Module*)xcalloc((size_t)modn, sizeof(Module));
 
-    // 1) Read modules and assign bases (sequential placement; main first is recommended)
+    // 1) Modülleri oku, base adreslerini sırayla ver
     int total_len = 0;
     for (int i=0;i<modn;i++) {
         const char *o_path = argv[2 + 2*i];
@@ -373,7 +391,7 @@ int main(int argc, char **argv) {
         total_len += mods[i].length;
     }
 
-    // 2) Build global REQUIRED set from all R lists (imports)
+    // 2) Tüm R kayıtlarından ihtiyaç listesini çıkar
     StrVec required;
     sv_init(&required);
     for (int i=0;i<modn;i++) {
@@ -382,10 +400,7 @@ int main(int argc, char **argv) {
         }
     }
 
-    // 3) Build ESTAB (exports only)
-    // Rule:
-    //  - If module has D records: exports = D list
-    //  - Else exports = (SYMBOL_TABLE symbols that are in global required set)
+    // 3) ESTAB: D varsa onu export say, yoksa required içinde kalan local sembolleri export say
     Estab estab;
     estab_init(&estab);
 
@@ -406,7 +421,7 @@ int main(int argc, char **argv) {
         }
     }
 
-    // 4) Validate all R symbols are defined in ESTAB
+    // 4) Tüm R'lar ESTAB'de var mı kontrol et
     for (int i=0;i<modn;i++) {
         for (int r=0;r<mods[i].reflist.n;r++) {
             int tmp;
@@ -418,24 +433,17 @@ int main(int argc, char **argv) {
         }
     }
 
-    // 5) Copy all bytes into linked memory
+    // 5) Byte'ları birleştir
     unsigned char *linked = (unsigned char*)xcalloc((size_t)total_len, 1);
     for (int i=0;i<modn;i++) {
         memcpy(linked + mods[i].base, mods[i].bytes, (size_t)mods[i].length);
     }
 
-    // 6) Build output DAT: start with all module DAT entries (shifted), then add patched M-field starts
+    // 6) Çıkış DAT sadece M kayıtlarından gelir (literal adresler relocate edilmez)
     IntVec dat_out;
     iv_init(&dat_out);
-    for (int i=0;i<modn;i++) {
-        for (int d=0; d<mods[i].dat.n; d++) iv_push_unique(&dat_out, mods[i].base + mods[i].dat.a[d]);
-    }
 
-    // 7) Apply M records:
-    //    For each M sym @ local_addr:
-    //      - if sym in ESTAB => use that abs
-    //      - else if sym is local (in module symtab) => use module-base + local symbol addr
-    //      - else error
+    // 7) M kayıtlarını uygula (sembol adresini ilgili yere yaz)
     for (int i=0;i<modn;i++) {
         for (int k=0;k<mods[i].modlist.n;k++) {
             const char *sym = mods[i].modlist.a[k].sym;
@@ -463,16 +471,16 @@ int main(int argc, char **argv) {
                 }
             }
 
-            // patch 16-bit big-endian address at field_abs
+            // 16-bit big-endian patch
             linked[field_abs]     = (unsigned char)((sym_abs >> 8) & 0xFF);
             linked[field_abs + 1] = (unsigned char)(sym_abs & 0xFF);
 
-            // loader relocation point
+            // loader DAT noktası
             iv_push_unique(&dat_out, field_abs);
         }
     }
 
-    // 8) Write outputs
+    // 8) Yaz
     char exe_path[256], t_path[256];
     snprintf(exe_path, sizeof(exe_path), "%s.exe", out_prefix);
     snprintf(t_path, sizeof(t_path), "%s.t", out_prefix);
@@ -480,7 +488,7 @@ int main(int argc, char **argv) {
     write_exe_listing(exe_path, linked, total_len);
     write_dat_t(t_path, &dat_out, &estab, mods, modn);
 
-    // 9) Cleanup
+    // 9) Temizlik
     free(linked);
     iv_free(&dat_out);
     estab_free(&estab);

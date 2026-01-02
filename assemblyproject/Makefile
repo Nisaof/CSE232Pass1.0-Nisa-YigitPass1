@@ -1,6 +1,7 @@
 # Makefile for CSE232 Project
 CC = gcc
-CFLAGS = -Wall -I.
+# Linux/gcc uyumu + sıkı uyarılar (C11 + POSIX)
+CFLAGS = -std=c11 -D_POSIX_C_SOURCE=200809L -Wall -Wextra -pedantic -I.
 
 all: assembler loader linker_exec
 
